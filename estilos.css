@@ -1,12 +1,14 @@
 :root {
   --bg: #f4f6f9; --card: #fff; --ink: #1a2130; --muted: #5d6678; --line: #dfe4ec; --soft: #edf1f7;
   --accent: #2a6fdb; --accent-ink: #fff; --good: #0b7a43; --bad: #b3261e; --bad-bg: #fdeceb; --side: #1a2130;
+  --fest: #8a35b0; --fest-ink: #fff; --puente: #e08a00;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #12161f; --card: #1b212d; --ink: #eceff5; --muted: #a2abbc; --line: #303949; --soft: #252d3b;
     --accent: #6ea2ff; --accent-ink: #0d1524; --good: #5fce93; --bad: #ff9a92; --bad-bg: #3c2224; --side: #0d1119;
+    --fest: #d7a3f2; --fest-ink: #1f0d29; --puente: #f0a93b;
     color-scheme: dark;
   }
 }
@@ -63,6 +65,15 @@ main { padding: 1.4rem; max-width: 1040px; width: 100%; min-width: 0; margin: 0 
 .cal button.sel { background: var(--soft); }
 .cal button.neg { background: var(--bad-bg); }
 .cal .d { font-weight: 600; font-size: .85rem; }
+.cal button.puente { box-shadow: inset 0 5px 0 var(--puente); }
+.cal .oficial .d, .cal .especial .d { align-self: flex-start; min-width: 1.6em; text-align: center; border-radius: 1em; padding: 0 .3em; margin-top: .1rem; border: 1.5px solid var(--fest); color: var(--fest); }
+.cal .oficial .d { background: var(--fest); color: var(--fest-ink); }
+.cal .fn { font-size: .7rem; line-height: 1.2; color: var(--fest); }
+.key { display: flex; flex-wrap: wrap; gap: .3rem 1rem; }
+.key span { display: inline-flex; align-items: center; gap: .35rem; }
+.key i, .mark { width: 14px; height: 14px; border-radius: 50%; flex: none; border: 2px solid var(--fest); }
+i.oficial { background: var(--fest); }
+i.puente { border: 0; border-radius: 2px; height: 5px; background: var(--puente); }
 .cal .mv { font-size: .75rem; }
 .cal .bal { margin-top: auto; font-size: .8rem; font-weight: 600; }
 
@@ -106,7 +117,7 @@ input, select { width: 100%; border: 1px solid var(--line); border-radius: 8px; 
   .stats b { font-size: 1.2rem; }
   .cal { gap: 3px; }
   .cal button { min-height: 62px; padding: .25rem; }
-  .cal .mv { display: none; }
+  .cal .mv, .cal .fn { display: none; }
   .cal .bal { font-size: .7rem; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

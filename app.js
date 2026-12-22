@@ -150,23 +150,35 @@
   function calendario() {
     const [y, m] = ui.month.split('-').map(Number);
     const first = `${ui.month}-01`, last = P.dayInMonth(y, m - 1, 31);
+    const fest = P.holidays(y).filter((h) => h.date >= first && h.date <= last);
+    const long = [...P.bridges(y), ...P.bridges(y + 1)].filter((b) => b.to >= first && b.from <= last);
+    const festOn = (d) => fest.filter((h) => h.date === d);
     let cells = DAYS.map((d) => `<div class="dow">${d.slice(0, 3)}</div>`).join('') + '<span></span>'.repeat(P.weekday(first));
     for (let d = first; d <= last; d = P.addDays(d, 1)) {
       const day = days.get(d);
-      const cls = [d === now ? 'today' : '', d === ui.day ? 'sel' : '', day && day.main < 0 ? 'neg' : ''].join(' ');
+      const cls = [d === now ? 'today' : '', d === ui.day ? 'sel' : '', day && day.main < 0 ? 'neg' : '',
+        festOn(d).map((h) => h.kind).join(' '), long.some((b) => d >= b.from && d <= b.to) ? 'puente' : ''].join(' ');
+      const names = festOn(d).map((h) => h.name).join(', ');
       let mv = '';
       if (day) {
         const net = (s) => day.items.reduce((a, i) => { const e = i.delta.main; return a + (Math.sign(e) === s ? e : 0); }, 0);
         const up = net(1), down = net(-1);
         mv = `${up ? `<span class="mv good num">+${round(up)}</span>` : ''}${down ? `<span class="mv num">−${round(-down)}</span>` : ''}<span class="bal num ${day.main < 0 ? 'bad' : ''}">${short(day.main)}</span>`;
       }
-      cells += `<button class="${cls}" data-act="day" data-d="${d}" ${day ? '' : 'disabled'} aria-label="${dLong(d)}${day ? ', saldo ' + round(day.main) : ''}"><span class="d">${+d.slice(8)}</span>${mv}</button>`;
+      cells += `<button class="${cls}" data-act="day" data-d="${d}" ${day ? '' : 'disabled'} aria-label="${dLong(d)}${day ? ', saldo ' + round(day.main) : ''}${names ? ', ' + names : ''}"><span class="d">${+d.slice(8)}</span>${names ? `<span class="fn">${names}</span>` : ''}${mv}</button>`;
     }
     const sel = ui.day.startsWith(ui.month) ? days.get(ui.day) : null;
     return header('Calendario') + monthNav(dMonth(first)) + `<div class="cal">${cells}</div>
       <p class="muted small" style="margin-top:.6rem">El número de abajo es el saldo al final del día; k son miles. Desde hoy incluye lo estimado.</p>
       ${sel ? `<section class="card"><h2>${dLong(sel.date)}</h2>${itemList(sel.items)}<p>Saldo al final del día: <strong class="num">${round(sel.main)}</strong></p>
-        <button class="btn" data-act="add" data-date="${sel.date}">Agregar en este día</button></section>` : ''}`;
+        <button class="btn" data-act="add" data-date="${sel.date}">Agregar en este día</button></section>` : ''}
+      ${fest.length || long.length ? `<section class="card"><h2>Festivos y puentes del mes</h2>
+        <p class="muted small key"><span><i class="oficial"></i>Descanso oficial</span><span><i class="especial"></i>Fecha especial</span><span><i class="puente"></i>Puente</span></p>
+        <ul class="list">${[...fest.map((h) => ({ at: h.date, k: h.kind, t: h.name, s: dLong(h.date) })),
+          ...long.map((b) => ({ at: b.from, k: 'puente', t: (b.extra ? 'Posible puente: ' : 'Fin de semana largo: ') + b.name,
+            s: `${dShort(b.from)} al ${dShort(b.to)}${b.extra ? `, si toman el ${dLong(b.extra)}` : ''}` }))]
+          .sort((a, b) => a.at.localeCompare(b.at)).map((o) => `<li><i class="mark ${o.k}"></i><div class="grow">${o.t}<div class="muted small">${o.s}</div></div></li>`).join('')}</ul>
+        <p class="muted small" style="margin:.6rem 0 0">Son solo avisos: no cambian la proyección.</p></section>` : ''}`;
   }
 
   // De dónde salió una carga de gasolina

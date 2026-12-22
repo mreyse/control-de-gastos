@@ -186,7 +186,60 @@
     return weeks;
   }
 
+  // ---------- Días festivos de México ----------
+  const nthWeekday = (y, month, wd, n) => {
+    const first = dayInMonth(y, month, 1);
+    return addDays(first, ((wd - weekday(first) + 7) % 7) + (n - 1) * 7);
+  };
+  function easter(y) { // Domingo de Pascua, calendario gregoriano
+    const a = y % 19, b = Math.floor(y / 100), c = y % 100;
+    const h = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30;
+    const l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - (c % 4)) % 7;
+    const n = h + l - 7 * Math.floor((a + 11 * h + 22 * l) / 451) + 114;
+    return iso(Date.UTC(y, Math.floor(n / 31) - 1, (n % 31) + 1));
+  }
+
+  // 'oficial' es descanso por ley; 'especial' suele traer gastos aunque no sea descanso
+  function holidays(y) {
+    const pascua = easter(y);
+    const list = [
+      [`${y}-01-01`, 'Año Nuevo', 'oficial'],
+      [`${y}-01-06`, 'Día de Reyes', 'especial'],
+      [nthWeekday(y, 1, 0, 1), 'Día de la Constitución', 'oficial'],
+      [`${y}-02-14`, 'Día del Amor y la Amistad', 'especial'],
+      [nthWeekday(y, 2, 0, 3), 'Natalicio de Benito Juárez', 'oficial'],
+      [addDays(pascua, -3), 'Jueves Santo', 'especial'],
+      [addDays(pascua, -2), 'Viernes Santo', 'especial'],
+      [`${y}-04-30`, 'Día del Niño', 'especial'],
+      [`${y}-05-01`, 'Día del Trabajo', 'oficial'],
+      [`${y}-05-10`, 'Día de las Madres', 'especial'],
+      [nthWeekday(y, 5, 6, 3), 'Día del Padre', 'especial'],
+      [`${y}-09-16`, 'Día de la Independencia', 'oficial'],
+      [nthWeekday(y, 10, 0, 3), 'Día de la Revolución', 'oficial'],
+      [`${y}-11-02`, 'Día de Muertos', 'especial'],
+      [`${y}-12-12`, 'Día de la Virgen de Guadalupe', 'especial'],
+      [`${y}-12-24`, 'Nochebuena', 'especial'],
+      [`${y}-12-25`, 'Navidad', 'oficial'],
+      [`${y}-12-31`, 'Fin de año', 'especial'],
+    ];
+    if (y >= 2024 && (y - 2024) % 6 === 0) list.push([`${y}-10-01`, 'Cambio de gobierno federal', 'oficial']);
+    return list.map(([date, name, kind]) => ({ date, name, kind })).sort((a, b) => a.date.localeCompare(b.date));
+  }
+
+  // Fines de semana largos. 'extra' es el día hábil que habría que tomar, si hace falta.
+  function bridges(y) {
+    const SPAN = { 0: [-2, 0], 1: [-3, 0, -1], 3: [0, 3, 1], 4: [0, 2] }; // según caiga en lunes, martes, jueves o viernes
+    const out = holidays(y).filter((h) => h.kind === 'oficial' && SPAN[weekday(h.date)]).map((h) => {
+      const [a, b, extra] = SPAN[weekday(h.date)];
+      return { from: addDays(h.date, a), to: addDays(h.date, b), name: h.name, extra: extra ? addDays(h.date, extra) : null };
+    });
+    const pascua = easter(y);
+    out.push({ from: addDays(pascua, -3), to: pascua, name: 'Semana Santa', extra: null });
+    return out.sort((a, b) => a.from.localeCompare(b.from));
+  }
+
   window.Proyeccion = {
+    holidays, bridges,
     FUEL, effect, today, addDays, weekday, weekStart, dayInMonth, occurrences, cents, balancesAt, pending, next,
     weeklyCents, spentInWeek, buildDays, buildWeeks,
   };
