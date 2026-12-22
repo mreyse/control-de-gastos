@@ -64,6 +64,9 @@ main { padding: 2rem 1.6rem; max-width: 720px; width: 100%; min-width: 0; margin
 .chev { color: var(--muted); font-size: 1rem; }
 .sublist { list-style: none; margin: .7rem 0 0; padding: 0; font-size: .88rem; }
 .sublist li { display: flex; gap: .8rem; padding: .3rem 0; }
+.inner { margin-top: .5rem; padding-left: .9rem; font-size: .92rem; }
+.list button.line > span:first-child::first-letter { text-transform: uppercase; }
+.line > span:first-child { display: inline-block; }
 .menu svg { color: var(--muted); }
 .menu button.grow { display: flex; align-items: center; gap: .9rem; }
 .menu .small { display: block; }

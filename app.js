@@ -42,7 +42,7 @@
 
   let data = null, store = null, email = null, days = null, weeks = null, deltas = null;
   let now = P.today();
-  const ui = { view: 'resumen', month: now.slice(0, 7), day: null, week: P.weekStart(now), spent: false, range: now.slice(0, 4), open: null, filter: '' };
+  const ui = { view: 'resumen', month: now.slice(0, 7), day: null, week: P.weekStart(now), spent: false, once: null, range: now.slice(0, 4), open: null, filter: '' };
   if (now.slice(5) >= '12-01') ui.range = String(+now.slice(0, 4) + 1); // en diciembre interesa el año que sigue
 
   // ---------- Formato ----------
@@ -320,6 +320,22 @@
     box.onpointerleave = () => { cross.setAttribute('visibility', 'hidden'); tip.hidden = true; };
   }
 
+  // Los de una sola vez pueden ser muchos: van por mes y se abren al tocarlos
+  function oneTime() {
+    const months = {};
+    data.plans.filter((p) => p.frequency === 'once').sort((a, b) => a.start_date.localeCompare(b.start_date))
+      .forEach((p) => { (months[p.start_date.slice(0, 7)] = months[p.start_date.slice(0, 7)] || []).push(p); });
+    const keys = Object.keys(months);
+    if (!keys.length) return '';
+    return `<section class="card"><h2>De una sola vez</h2><ul class="list">${keys.map((m) => {
+      const open = ui.once === m, total = months[m].reduce((s, p) => s + P.effect(p).main * P.cents(p.amount), 0);
+      return `<li class="stack"><button class="grow line" data-act="once" data-m="${m}" aria-expanded="${open}"><span>${dMonth(m + '-01')} <span class="chev" aria-hidden="true">${open ? '▴' : '▾'}</span></span>
+        <span class="num">${total > 0 ? '+' : total < 0 ? '−' : ''}${money(Math.abs(total))}</span></button>
+        ${open ? `<ul class="list inner">${months[m].map((p) => `<li><button class="grow" data-act="plan" data-id="${esc(p.id)}">${esc(p.name)}
+          <div class="muted small">${dShort(p.start_date)} · ${esc(p.category)}${P.next(p, data, now) ? '' : ' · registrado'}</div></button>${amountHtml(p, P.cents(p.amount))}</li>`).join('')}</ul>` : ''}</li>`;
+    }).join('')}</ul></section>`;
+  }
+
   function fijos() {
     const group = (title, test) => {
       const rows = data.plans.filter(test).map((p) => ({ p, n: P.next(p, data, now) }))
@@ -328,9 +344,10 @@
         <div class="muted small">${FREQ[p.frequency]} · ${n ? 'próximo ' + dShort(n.date) + (n.date.slice(0, 4) !== now.slice(0, 4) ? ' ' + n.date.slice(0, 4) : '') : 'terminado'}</div></button>${amountHtml(p, P.cents(p.amount))}</li>`).join('')}</ul>` : '<p class="muted">Nada todavía.</p>'}</section>`;
     };
     return `<div class="top"><h1>Fijos</h1><div class="btns"><button class="btn" data-act="budget">Agregar gasto estimado</button><button class="btn primary" data-act="plan">Agregar pago o ingreso fijo</button></div></div>
-      ${group('Ingresos que se repiten', (p) => p.type === 'income')}
-      ${group('Pagos que se repiten', (p) => p.type === 'expense')}
-      ${data.plans.some((p) => !['income', 'expense'].includes(p.type)) ? group('Tarjeta de gasolina', (p) => !['income', 'expense'].includes(p.type)) : ''}
+      ${group('Ingresos que se repiten', (p) => p.type === 'income' && p.frequency !== 'once')}
+      ${group('Pagos que se repiten', (p) => p.type === 'expense' && p.frequency !== 'once')}
+      ${oneTime()}
+      ${data.plans.some((p) => !['income', 'expense'].includes(p.type) && p.frequency !== 'once') ? group('Tarjeta de gasolina', (p) => !['income', 'expense'].includes(p.type) && p.frequency !== 'once') : ''}
       <section class="card"><h2>Gastos estimados</h2><p class="muted small">Para lo que varía. Cada gasto que registren en la categoría se descuenta del estimado de esa semana. La gasolina usa primero su tarjeta y, cuando se acaba, sale de la cuenta.</p>
       ${data.budgets.length ? `<ul class="list">${data.budgets.map((b) => `<li><button class="grow" data-act="budget" data-id="${esc(b.id)}">${esc(b.category)}<div class="muted small">${round(P.weeklyCents(b))} por semana</div></button>
         <span class="num">${money(P.cents(b.amount))} al ${b.period === 'month' ? 'mes' : 'semana'}</span></li>`.replace('al semana', 'a la semana')).join('')}</ul>` : '<p class="muted">Nada todavía.</p>'}</section>`;
@@ -535,6 +552,7 @@
     },
     day: (d) => { ui.day = d.d; ui.week = null; keepScroll(); },
     pickWeek: (d) => { ui.week = d.w; ui.day = null; keepScroll(); },
+    once: (d) => { ui.once = ui.once === d.m ? null : d.m; keepScroll(); },
     spent: () => { ui.spent = !ui.spent; keepScroll(); },
     week: (d) => { ui.open = ui.open === d.w ? null : d.w; keepScroll(); },
     plan: (d) => planForm(data.plans.find((p) => p.id === d.id)),
