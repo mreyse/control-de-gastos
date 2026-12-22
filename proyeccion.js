@@ -149,7 +149,7 @@
     });
     for (let w = weekStart(now); w <= until; w = addDays(w, 7)) {
       data.budgets.forEach((b) => add(max(addDays(w, Number(b.day || 0)), now, open), {
-        type: 'expense', category: b.category, name: b.category, estimated: true,
+        type: 'expense', category: b.category, name: b.category, estimated: true, budget: true,
         cents: weeklyCents(b) - (byWeek.get(b.category + '|' + w) || 0),
       }));
     }

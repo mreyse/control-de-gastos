@@ -25,11 +25,17 @@
     biweekly: 'Cada 14 días', yearly: 'Cada año', once: 'Una sola vez',
   };
   const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+  // En el celular, las que tienen 'sub' se abren desde Más
   const VIEWS = {
-    resumen: 'Resumen', calendario: 'Calendario', movimientos: 'Movimientos', proyeccion: 'Proyección', fijos: 'Fijos', ajustes: 'Ajustes',
+    resumen: { t: 'Resumen' }, calendario: { t: 'Calendario' }, proyeccion: { t: 'Proyección' },
+    movimientos: { t: 'Movimientos', sub: 'Lo que ya registraron, por mes' },
+    fijos: { t: 'Fijos', sub: 'Nóminas, pagos que se repiten y gastos estimados' },
+    ajustes: { t: 'Ajustes', sub: 'Saldos iniciales, respaldo y sesión' },
+    mas: { t: 'Más' },
   };
-
   const ICONS = {
+    add: '<path d="M12 5v14M5 12h14"/>',
+    mas: '<path d="M4 7h16M4 12h16M4 17h16"/>',
     resumen: '<path d="M3 11l9-8 9 8M5 9.5V21h5v-6h4v6h5V9.5"/>',
     calendario: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 2.5V7M16 2.5V7"/>',
     movimientos: '<path d="M7 20V4M3 8l4-4 4 4M17 4v16M13 16l4 4 4-4"/>',
@@ -40,7 +46,7 @@
 
   let data = null, store = null, email = null, days = null, weeks = null, deltas = null;
   let now = P.today();
-  const ui = { view: 'resumen', month: now.slice(0, 7), day: now, range: now.slice(0, 4), open: null, filter: '' };
+  const ui = { view: 'resumen', month: now.slice(0, 7), day: null, week: P.weekStart(now), spent: false, range: now.slice(0, 4), open: null, filter: '' };
   if (now.slice(5) >= '12-01') ui.range = String(+now.slice(0, 4) + 1); // en diciembre interesa el año que sigue
 
   // ---------- Formato ----------
@@ -50,10 +56,12 @@
   const money = (c) => (c % 100 ? f2 : f0).format(c / 100);
   const round = (c) => f0.format(Math.round(c / 100));
   const short = (c) => { const n = c / 100; return Math.abs(n) >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(Math.round(n)); };
+  const kilo = (c) => (Math.abs(c) < 99950 ? round(c) : `${c < 0 ? '−' : ''}$${Math.round(Math.abs(c) / 100000)}k`);
   const dfmt = (opts) => { const f = new Intl.DateTimeFormat('es-MX', { timeZone: 'UTC', ...opts }); return (d) => f.format(new Date(d + 'T00:00:00Z')); };
   const dShort = dfmt({ day: 'numeric', month: 'short' });
   const dFull = dfmt({ day: 'numeric', month: 'short', year: 'numeric' });
   const dLong = dfmt({ weekday: 'long', day: 'numeric', month: 'long' });
+  const dWeek = dfmt({ weekday: 'short', day: 'numeric' });
   const dMonth = dfmt({ month: 'long', year: 'numeric' });
   const dMon = dfmt({ month: 'short' });
   // t: movimiento, pago fijo o renglón de la proyección
@@ -90,14 +98,22 @@
     days.forEach((d) => d.items.forEach((i) => { if (i.id) deltas.set(i.id, i.delta); }));
   }
 
+  const icon = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg>`;
+  function navButton(v) {
+    const { t, sub } = VIEWS[v];
+    const cls = sub ? 'wide' : v === 'mas' ? `narrow ${VIEWS[ui.view].sub ? 'on' : ''}` : '';
+    return `<button class="${cls} n-${v}" data-act="view" data-v="${v}" aria-label="${t}" title="${t}" ${ui.view === v ? 'aria-current="page"' : ''}>${icon(v)}<span>${t}</span></button>`;
+  }
+
   function render() {
     if (!data) return;
     if (!data.settings) return renderSetup();
     recompute();
-    const body = { resumen, calendario, movimientos, proyeccion, fijos, ajustes }[ui.view]();
+    const body = { resumen, calendario, movimientos, proyeccion, fijos, ajustes, mas }[ui.view]();
     root.innerHTML = `<div class="shell">
-      <nav><strong>Control de gastos</strong>${Object.entries(VIEWS).map(([v, t]) =>
-        `<button data-act="view" data-v="${v}" aria-label="${t}" title="${t}" ${ui.view === v ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[v]}</svg><span>${t}</span></button>`).join('')}</nav>
+      <nav><strong>Control de gastos</strong>
+        ${Object.keys(VIEWS).map(navButton).join('')}
+        <button class="add" data-act="add" aria-label="Agregar movimiento" title="Agregar movimiento">${icon('add')}<span>Agregar</span></button></nav>
       <main>${Datos.remote ? '' : '<div class="notice small">Modo de prueba: los datos se guardan solo en este navegador.</div>'}${body}</main>
     </div>`;
     if (ui.view === 'proyeccion') drawChart();
@@ -111,74 +127,106 @@
     return `alcanza todo ${+now.slice(0, 4) + 1}`;
   }
 
-  const header = (title, extra = '') => `<div class="top"><h1>${title}</h1><div class="btns">${extra}<button class="btn primary" data-act="add">Agregar movimiento</button></div></div>`;
+  const header = (title) => `<div class="top"><h1>${title}</h1></div>`;
+  const row = (name, note, value) => `<li><div class="grow">${name}${note ? `<div class="muted small">${note}</div>` : ''}</div>${value}</li>`;
 
   function resumen() {
     const bal = P.balancesAt(data, now);
-    const week = weeks.find((w) => w.start === P.weekStart(now));
+    const monday = P.weekStart(now);
+    const week = weeks.find((w) => w.start === monday);
     const ahead = weeks.filter((w) => w.end >= now).slice(0, 13);
     const low = ahead.reduce((a, b) => (b.main < a.main ? b : a));
     const late = P.pending(data, now);
     const upcoming = data.plans.map((p) => ({ plan: p, ...P.next(p, data, P.addDays(now, 0)) }))
       .filter((o) => o.date && o.date > now && o.date <= P.addDays(now, 21)).sort((a, b) => a.date.localeCompare(b.date));
 
-    return header('Resumen') + `
-      <div class="stats">
-        <div class="card"><span class="muted small">Saldo hoy</span><b class="num ${bal.main < 0 ? 'bad' : ''}">${money(bal.main)}</b></div>
-        <div class="card"><span class="muted small">Caja de ahorro</span><b class="num ${bal.caja < 0 ? 'bad' : ''}">${money(bal.caja)}</b></div>
-        <div class="card"><span class="muted small">Tarjeta de gasolina</span><b class="num">${money(bal.gas)}</b><span class="muted small">${fuelNote(bal.gas)}</span></div>
-        <div class="card"><span class="muted small">Al terminar la semana</span><b class="num ${week.main < 0 ? 'bad' : ''}">${round(week.main)}</b><span class="muted small">estimado al ${dShort(week.end)}</span></div>
-        <div class="card"><span class="muted small">Semana más baja en 3 meses</span><b class="num ${low.main < 0 ? 'bad' : ''}">${round(low.main)}</b><span class="muted small">semana del ${dShort(low.start)}</span></div>
-      </div>
+    // Gasto de la semana: lo estimado por categoría y también lo registrado en categorías sin estimado
+    const limits = new Map(data.budgets.map((b) => [b.category, P.weeklyCents(b)]));
+    data.transactions.forEach((t) => {
+      if (t.type === 'expense' && !t.plan_id && t.date >= monday && t.date <= week.end && !limits.has(t.category)) limits.set(t.category, 0);
+    });
+    const cats = [...limits].map(([category, lim]) => ({ category, lim, spent: P.spentInWeek(data, category, monday) }));
+    const spent = cats.reduce((s, c) => s + c.spent, 0), lim = cats.reduce((s, c) => s + c.lim, 0);
+    const bar = (a, b) => `<div class="bar ${a > b ? 'over' : ''}"><i style="width:${b ? Math.min(100, (a / b) * 100) : a ? 100 : 0}%"></i></div>`;
+
+    return `<h1 class="sr">Resumen</h1>
+      <div class="hero"><span class="muted">Saldo hoy</span><b class="num ${bal.main < 0 ? 'bad' : ''}">${money(bal.main)}</b>
+        <span class="muted"><span class="num ${week.main < 0 ? 'bad' : ''}">${round(week.main)}</span> al terminar la semana</span></div>
       ${low.main < 0 ? `<div class="alert">⚠ Con lo planeado, faltarían ${round(-low.main)} la semana del ${dShort(low.start)}.</div>` : ''}
       ${late.length ? `<section class="card"><h2>Por registrar</h2><p class="muted small">Ya tocaban. Confirma el monto real o márcalos como omitidos.</p><ul class="list">${late.map((o) => `
         <li><div class="grow">${esc(o.plan.name)}<div class="muted small">${dShort(o.date)}</div></div>${amountHtml(o.plan, P.cents(o.plan.amount))}
         <button class="btn" data-act="register" data-id="${esc(o.plan.id)}" data-nominal="${o.nominal}" data-date="${o.date}">Registrar</button></li>`).join('')}</ul></section>` : ''}
-      <section class="card"><h2>Gasto estimado de esta semana</h2>${data.budgets.length ? `<ul class="list">${data.budgets.map((b) => {
-        const lim = P.weeklyCents(b), spent = P.spentInWeek(data, b.category, P.weekStart(now));
-        return `<li><div class="grow">${esc(b.category)}<div class="bar ${spent > lim ? 'over' : ''}"><i style="width:${lim ? Math.min(100, (spent / lim) * 100) : 0}%"></i></div></div>
-          <span class="num small ${spent > lim ? 'bad' : 'muted'}">${round(spent)} de ${round(lim)}</span></li>`;
-      }).join('')}</ul>` : '<p class="muted">Agrega cuánto gastan en comida o gasolina desde Fijos.</p>'}</section>
+      <section class="card"><ul class="list">
+        <li class="stack"><button class="grow line" data-act="spent" aria-expanded="${ui.spent}"><span>Gasto de esta semana <span class="chev" aria-hidden="true">${ui.spent ? '▴' : '▾'}</span></span>
+          <span class="num"><span class="${spent > lim ? 'bad' : ''}">${round(spent)}</span> <span class="muted small">de ${round(lim)}</span></span></button>${bar(spent, lim)}
+          ${ui.spent ? (cats.length ? `<ul class="sublist">${cats.map((c) => `<li><span class="grow">${esc(c.category)}</span><span class="num ${c.spent > c.lim ? 'bad' : 'muted'}">${round(c.spent)} de ${round(c.lim)}</span></li>`).join('')}</ul>`
+            : '<p class="muted small">Agrega cuánto gastan en comida o gasolina desde Fijos.</p>') : ''}</li>
+        ${row('Tarjeta de gasolina', fuelNote(bal.gas), `<span class="num">${money(bal.gas)}</span>`)}
+        ${row('Caja de ahorro', '', `<span class="num ${bal.caja < 0 ? 'bad' : ''}">${money(bal.caja)}</span>`)}
+        ${row('Semana más baja en 3 meses', `del ${dShort(low.start)} al ${dShort(low.end)}`, `<span class="num ${low.main < 0 ? 'bad' : ''}">${round(low.main)}</span>`)}
+      </ul></section>
       <section class="card"><h2>Próximas tres semanas</h2>${upcoming.length ? `<ul class="list">${upcoming.map((o) =>
-        `<li><div class="grow">${esc(o.plan.name)}<div class="muted small">${dShort(o.date)}</div></div>${amountHtml(o.plan, P.cents(o.plan.amount))}</li>`).join('')}</ul>` : '<p class="muted">No hay pagos fijos en estas fechas.</p>'}</section>`;
+        row(esc(o.plan.name), dShort(o.date), amountHtml(o.plan, P.cents(o.plan.amount)))).join('')}</ul>` : '<p class="muted">No hay pagos fijos en estas fechas.</p>'}</section>`;
+  }
+
+  function mas() {
+    return header('Más') + `<ul class="list menu">${Object.entries(VIEWS).filter(([, v]) => v.sub).map(([k, v]) =>
+      `<li><button class="grow" data-act="view" data-v="${k}">${icon(k)}<span>${v.t}<span class="muted small">${v.sub}</span></span></button></li>`).join('')}</ul>`;
   }
 
   function monthNav(label) {
-    return `<div class="top"><button class="btn" data-act="month" data-n="-1" aria-label="Mes anterior">‹</button><h2 style="margin:0">${label}</h2><button class="btn" data-act="month" data-n="1" aria-label="Mes siguiente">›</button></div>`;
+    return `<div class="month"><h2>${label}</h2><button data-act="month" data-n="-1" aria-label="Mes anterior">‹</button><button data-act="month" data-n="1" aria-label="Mes siguiente">›</button></div>`;
   }
 
   function calendario() {
     const [y, m] = ui.month.split('-').map(Number);
     const first = `${ui.month}-01`, last = P.dayInMonth(y, m - 1, 31);
-    const fest = P.holidays(y).filter((h) => h.date >= first && h.date <= last);
-    const long = [...P.bridges(y), ...P.bridges(y + 1)].filter((b) => b.to >= first && b.from <= last);
-    const festOn = (d) => fest.filter((h) => h.date === d);
-    let cells = DAYS.map((d) => `<div class="dow">${d.slice(0, 3)}</div>`).join('') + '<span></span>'.repeat(P.weekday(first));
-    for (let d = first; d <= last; d = P.addDays(d, 1)) {
-      const day = days.get(d);
-      const cls = [d === now ? 'today' : '', d === ui.day ? 'sel' : '', day && day.main < 0 ? 'neg' : '',
-        festOn(d).map((h) => h.kind).join(' '), long.some((b) => d >= b.from && d <= b.to) ? 'puente' : ''].join(' ');
-      const names = festOn(d).map((h) => h.name).join(', ');
-      let mv = '';
-      if (day) {
-        const net = (s) => day.items.reduce((a, i) => { const e = i.delta.main; return a + (Math.sign(e) === s ? e : 0); }, 0);
-        const up = net(1), down = net(-1);
-        mv = `${up ? `<span class="mv good num">+${round(up)}</span>` : ''}${down ? `<span class="mv num">−${round(-down)}</span>` : ''}<span class="bal num ${day.main < 0 ? 'bad' : ''}">${short(day.main)}</span>`;
+    const from = P.weekStart(first), to = P.addDays(P.weekStart(last), 6);
+    const holidays = [y - 1, y, y + 1].flatMap(P.holidays), bridges = [y - 1, y, y + 1].flatMap(P.bridges);
+    const fest = holidays.filter((h) => h.date >= first && h.date <= last);
+    const long = bridges.filter((b) => b.to >= first && b.from <= last);
+
+    let rows = '';
+    for (let start = from; start <= to; start = P.addDays(start, 7)) {
+      let cells = '';
+      for (let i = 0; i < 7; i++) {
+        const d = P.addDays(start, i), day = days.get(d);
+        const names = holidays.filter((h) => h.date === d).map((h) => h.name).join(', ');
+        const cls = ['dy', d.startsWith(ui.month) ? '' : 'out', names ? 'fest' : '', bridges.some((b) => d >= b.from && d <= b.to) ? 'puente' : '',
+          d === now ? 'today' : '', d === ui.day ? 'sel' : ''].join(' ');
+        cells += `<button class="${cls}" data-act="day" data-d="${d}" ${day ? '' : 'disabled'} aria-pressed="${d === ui.day}" aria-label="${dLong(d)}${names ? ', ' + names : ''}"><span>${+d.slice(8)}</span></button>`;
       }
-      cells += `<button class="${cls}" data-act="day" data-d="${d}" ${day ? '' : 'disabled'} aria-label="${dLong(d)}${day ? ', saldo ' + round(day.main) : ''}${names ? ', ' + names : ''}"><span class="d">${+d.slice(8)}</span>${names ? `<span class="fn">${names}</span>` : ''}${mv}</button>`;
+      const w = weeks.find((x) => x.start === start);
+      rows += `<div class="wk ${ui.week === start ? 'sel' : ''}">${cells}<button class="bal num ${w && w.main < 0 ? 'bad' : ''}" data-act="pickWeek" data-w="${start}" ${w ? '' : 'disabled'} aria-pressed="${ui.week === start}"
+        aria-label="Semana del ${dShort(start)}${w ? ', saldo ' + round(w.main) : ''}">${w ? kilo(w.main) : '–'}</button></div>`;
     }
-    const sel = ui.day.startsWith(ui.month) ? days.get(ui.day) : null;
-    return header('Calendario') + monthNav(dMonth(first)) + `<div class="cal">${cells}</div>
-      <p class="muted small" style="margin-top:.6rem">El número de abajo es el saldo al final del día; k son miles. Desde hoy incluye lo estimado.</p>
-      ${sel ? `<section class="card"><h2>${dLong(sel.date)}</h2>${itemList(sel.items)}<p>Saldo al final del día: <strong class="num">${round(sel.main)}</strong></p>
-        <button class="btn" data-act="add" data-date="${sel.date}">Agregar en este día</button></section>` : ''}
-      ${fest.length || long.length ? `<section class="card"><h2>Festivos y puentes del mes</h2>
-        <p class="muted small key"><span><i class="oficial"></i>Descanso oficial</span><span><i class="especial"></i>Fecha especial</span><span><i class="puente"></i>Puente</span></p>
-        <ul class="list">${[...fest.map((h) => ({ at: h.date, k: h.kind, t: h.name, s: dLong(h.date) })),
-          ...long.map((b) => ({ at: b.from, k: 'puente', t: (b.extra ? 'Posible puente: ' : 'Fin de semana largo: ') + b.name,
+
+    const day = ui.day && ui.day >= from && ui.day <= to ? days.get(ui.day) : null;
+    const week = ui.week && ui.week >= from && ui.week <= to ? weeks.find((w) => w.start === ui.week) : null;
+    return `<h1 class="sr">Calendario</h1>${monthNav(dMonth(first))}
+      <div class="cal"><div class="wk head" aria-hidden="true">${DAYS.map((d) => `<span>${d[0]}</span>`).join('')}<span class="bal">Saldo</span></div>${rows}</div>
+      <p class="muted small key"><span><b class="fest">6</b> festivo o fecha especial</span><span><i></i> puente</span></p>
+      ${day ? dayDetail(day) : week ? weekDetail(week) : '<p class="muted small">Toca un día o el saldo de una semana para ver qué incluye.</p>'}
+      ${fest.length || long.length ? `<section class="card"><h2>Festivos y puentes</h2>
+        <ul class="list">${[...fest.map((h) => ({ at: h.date, t: h.name, s: dLong(h.date) + (h.kind === 'oficial' ? ' · descanso oficial' : '') })),
+          ...long.map((b) => ({ at: b.from, t: (b.extra ? 'Posible puente: ' : 'Fin de semana largo: ') + b.name,
             s: `${dShort(b.from)} al ${dShort(b.to)}${b.extra ? `, si toman el ${dLong(b.extra)}` : ''}` }))]
-          .sort((a, b) => a.at.localeCompare(b.at)).map((o) => `<li><i class="mark ${o.k}"></i><div class="grow">${o.t}<div class="muted small">${o.s}</div></div></li>`).join('')}</ul>
-        <p class="muted small" style="margin:.6rem 0 0">Son solo avisos: no cambian la proyección.</p></section>` : ''}`;
+          .sort((a, b) => a.at.localeCompare(b.at)).map((o) => row(o.t, o.s, '')).join('')}</ul>
+        <p class="muted small">Son solo avisos: no cambian la proyección.</p></section>` : ''}`;
+  }
+
+  const dayDetail = (day) => `<section class="card"><h2>${dLong(day.date)}</h2>${itemList(day.items)}
+    <p class="total"><span class="muted">Saldo al final del día</span><span class="num ${day.main < 0 ? 'bad' : ''}">${round(day.main)}</span></p>
+    <button class="btn" data-act="add" data-date="${day.date}">Agregar en este día</button></section>`;
+
+  // Los gastos estimados se juntan en un renglón; el detalle está en cada día
+  function weekDetail(w) {
+    const est = w.items.filter((i) => i.budget), sum = (k) => -est.reduce((s, i) => s + i.delta[k], 0);
+    const rest = w.items.filter((i) => !i.budget).map((i) => ({ ...i, when: dWeek(i.date) }));
+    return `<section class="card"><h2>Semana del ${dShort(w.start)} al ${dShort(w.end)}</h2>
+      ${rest.length || !est.length ? itemList(rest) : ''}
+      ${est.length ? `<ul class="list">${row('Gasto estimado', sum('gas') ? `más ${round(sum('gas'))} con la tarjeta de gasolina` : '', `<span class="num">−${round(sum('main'))}</span>`)}</ul>` : ''}
+      <p class="total"><span class="muted">Saldo al cerrar la semana</span><span class="num ${w.main < 0 ? 'bad' : ''}">${round(w.main)}</span></p></section>`;
   }
 
   // De dónde salió una carga de gasolina
@@ -188,9 +236,10 @@
     return delta.gas ? `${money(-delta.gas)} de la tarjeta y ${money(-delta.main)} de la cuenta` : 'de la cuenta';
   }
   const cardTag = (i) => { const s = fuelSource(i, i.delta); return s && ` <span class="muted small">${s}</span>`; };
+  const when = (i) => (i.when ? ` <span class="muted small">${i.when}</span>` : '');
   const itemList = (items) => (items.length ? `<ul class="list">${items.map((i) => `<li>${i.id
-    ? `<button class="grow" data-act="edit" data-id="${esc(i.id)}">${esc(i.name)}${cardTag(i)}</button>`
-    : `<div class="grow">${esc(i.name)} <span class="muted small">estimado</span>${cardTag(i)}</div>`}${amountHtml(i, i.cents)}</li>`).join('')}</ul>` : '<p class="muted">Sin movimientos.</p>');
+    ? `<button class="grow" data-act="edit" data-id="${esc(i.id)}">${esc(i.name)}${when(i)}${cardTag(i)}</button>`
+    : `<div class="grow">${esc(i.name)}${when(i) || ' <span class="muted small">estimado</span>'}${cardTag(i)}</div>`}${amountHtml(i, i.cents)}</li>`).join('')}</ul>` : '<p class="muted">Sin movimientos.</p>');
 
   function movimientos() {
     const rows = data.transactions.filter((t) => t.date.startsWith(ui.month) && (!ui.filter || t.category === ui.filter))
@@ -478,6 +527,7 @@
   }
 
   // ---------- Eventos ----------
+  const keepScroll = () => { const y = scrollY; render(); scrollTo(0, y); };
   const actions = {
     view: (d) => { ui.view = d.v; render(); scrollTo(0, 0); },
     add: (d) => txForm({ type: 'expense', category: 'Comida', date: d.date || now }),
@@ -485,10 +535,14 @@
     register: (d) => register(d.id, d.nominal, d.date),
     month: (d) => {
       const [y, m] = ui.month.split('-').map(Number), n = y * 12 + m - 1 + +d.n;
-      ui.month = `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, '0')}`; ui.filter = ''; render();
+      ui.month = `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, '0')}`; ui.filter = '';
+      ui.day = null; ui.week = ui.month === now.slice(0, 7) ? P.weekStart(now) : null;
+      render();
     },
-    day: (d) => { ui.day = d.d; render(); },
-    week: (d) => { ui.open = ui.open === d.w ? null : d.w; const y = scrollY; render(); scrollTo(0, y); },
+    day: (d) => { ui.day = d.d; ui.week = null; keepScroll(); },
+    pickWeek: (d) => { ui.week = d.w; ui.day = null; keepScroll(); },
+    spent: () => { ui.spent = !ui.spent; keepScroll(); },
+    week: (d) => { ui.open = ui.open === d.w ? null : d.w; keepScroll(); },
     plan: (d) => planForm(data.plans.find((p) => p.id === d.id)),
     budget: (d) => budgetForm(data.budgets.find((b) => b.id === d.id)),
     export: exportFile,
