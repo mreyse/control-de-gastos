@@ -7,19 +7,15 @@
   const TYPES = {
     expense: 'Gasto',
     income: 'Ingreso',
-    withdraw: 'Retiro de la caja de ahorro',
-    deposit: 'Depósito a la caja de ahorro',
-    savings: 'Ahorro descontado de nómina',
     fuelload: 'Recarga de la tarjeta de gasolina',
   };
   const CATS = {
     expense: ['Comida', 'Gasolina', 'Escuela', 'Casa', 'Luz', 'Agua', 'Gas', 'Internet y celular', 'Tarjetas', 'Clases',
       'Salud', 'Ropa', 'Regalos y fiestas', 'Transporte', 'Viajes', 'Otros'],
     income: ['Nómina', 'Bono', 'Aguinaldo', 'Fondo de ahorro', 'Reembolso', 'Otros ingresos'],
-    caja: ['Caja de ahorro'],
     fuelload: [P.FUEL],
   };
-  const catsFor = (type) => CATS[type] || CATS.caja;
+  const catsFor = (type) => CATS[type] || CATS.expense;
   const FREQ = {
     semimonthly: 'Quincenal', monthly: 'Cada mes', bimonthly: 'Cada dos meses', weekly: 'Cada semana',
     biweekly: 'Cada 14 días', yearly: 'Cada año', once: 'Una sola vez',
@@ -162,7 +158,6 @@
           ${ui.spent ? (cats.length ? `<ul class="sublist">${cats.map((c) => `<li><span class="grow">${esc(c.category)}</span><span class="num ${c.spent > c.lim ? 'bad' : 'muted'}">${round(c.spent)} de ${round(c.lim)}</span></li>`).join('')}</ul>`
             : '<p class="muted small">Agrega cuánto gastan en comida o gasolina desde Fijos.</p>') : ''}</li>
         ${row('Tarjeta de gasolina', fuelNote(bal.gas), `<span class="num">${money(bal.gas)}</span>`)}
-        ${row('Caja de ahorro', '', `<span class="num ${bal.caja < 0 ? 'bad' : ''}">${money(bal.caja)}</span>`)}
         ${row('Semana más baja en 3 meses', `del ${dShort(low.start)} al ${dShort(low.end)}`, `<span class="num ${low.main < 0 ? 'bad' : ''}">${round(low.main)}</span>`)}
       </ul></section>
       <section class="card"><h2>Próximas tres semanas</h2>${upcoming.length ? `<ul class="list">${upcoming.map((o) =>
@@ -277,7 +272,7 @@
       return `${head}<tr><td><button class="link" data-act="week" data-w="${w.start}" aria-expanded="${open}">${dShort(w.start)} – ${dShort(w.end)}</button></td>
         <td class="num good">${w.in ? '+' + round(w.in) : '–'}</td><td class="num">${w.out ? '−' + round(w.out) : '–'}</td>
         <td class="num ${w.main < 0 ? 'bad' : ''}"><strong>${w.main < 0 ? '⚠ ' : ''}${round(w.main)}</strong></td></tr>
-        ${open ? `<tr class="detail"><td colspan="4">${itemList(w.items)}<p class="muted small">Caja de ahorro: ${round(w.caja)} · Tarjeta de gasolina: ${round(w.gas)}</p></td></tr>` : ''}`;
+        ${open ? `<tr class="detail"><td colspan="4">${itemList(w.items)}<p class="muted small">Tarjeta de gasolina: ${round(w.gas)}</p></td></tr>` : ''}`;
     }).join('');
     return header('Proyección semanal') + `
       <div class="top"><label>Periodo<select data-change="range">${options({ [y]: `Año ${y}`, [y + 1]: `Año ${y + 1}`, next: 'Próximas 52 semanas' }, ui.range)}</select></label></div>
@@ -335,7 +330,7 @@
     return `<div class="top"><h1>Fijos</h1><div class="btns"><button class="btn" data-act="budget">Agregar gasto estimado</button><button class="btn primary" data-act="plan">Agregar pago o ingreso fijo</button></div></div>
       ${group('Ingresos que se repiten', (p) => p.type === 'income')}
       ${group('Pagos que se repiten', (p) => p.type === 'expense')}
-      ${data.plans.some((p) => !['income', 'expense'].includes(p.type)) ? group('Caja de ahorro y tarjeta de gasolina', (p) => !['income', 'expense'].includes(p.type)) : ''}
+      ${data.plans.some((p) => !['income', 'expense'].includes(p.type)) ? group('Tarjeta de gasolina', (p) => !['income', 'expense'].includes(p.type)) : ''}
       <section class="card"><h2>Gastos estimados</h2><p class="muted small">Para lo que varía. Cada gasto que registren en la categoría se descuenta del estimado de esa semana. La gasolina usa primero su tarjeta y, cuando se acaba, sale de la cuenta.</p>
       ${data.budgets.length ? `<ul class="list">${data.budgets.map((b) => `<li><button class="grow" data-act="budget" data-id="${esc(b.id)}">${esc(b.category)}<div class="muted small">${round(P.weeklyCents(b))} por semana</div></button>
         <span class="num">${money(P.cents(b.amount))} al ${b.period === 'month' ? 'mes' : 'semana'}</span></li>`.replace('al semana', 'a la semana')).join('')}</ul>` : '<p class="muted">Nada todavía.</p>'}</section>`;
@@ -353,18 +348,17 @@
     <div class="two"><label>Primer nombre<input name="person1" required maxlength="30" value="${esc(s.person1)}"></label>
     <label>Segundo nombre<input name="person2" required maxlength="30" value="${esc(s.person2)}"></label></div>
     <label>Saldo inicial<input name="opening_balance" type="number" step="0.01" inputmode="decimal" required value="${esc(s.opening_balance)}"><span class="small muted">Lo que tenían en esa fecha, antes de los movimientos que registren aquí.</span></label>
-    <label>Saldo inicial de la caja de ahorro<input name="opening_caja" type="number" step="0.01" inputmode="decimal" required value="${esc(s.opening_caja)}"></label>
     <label>Saldo inicial de la tarjeta de gasolina<input name="opening_gas" type="number" min="0" step="0.01" inputmode="decimal" required value="${esc(s.opening_gas || 0)}"><span class="small muted">Es un monto aparte. La gasolina se descuenta de aquí hasta que se acabe; después, de la cuenta.</span></label>
     <label>Fecha del saldo inicial<input name="opening_date" type="date" required max="${P.today()}" value="${esc(s.opening_date)}"></label>`;
 
   function readSettings(f) {
     const v = Object.fromEntries(new FormData(f));
-    return { person1: v.person1.trim(), person2: v.person2.trim(), opening_balance: +v.opening_balance, opening_caja: +v.opening_caja, opening_gas: +v.opening_gas, opening_date: v.opening_date };
+    return { person1: v.person1.trim(), person2: v.person2.trim(), opening_balance: +v.opening_balance, opening_caja: 0, opening_gas: +v.opening_gas, opening_date: v.opening_date };
   }
 
   function renderSetup() {
     root.innerHTML = `<div class="center"><section class="card"><h1>Control de gastos</h1><p class="muted" style="margin-top:.5rem">Para empezar, escribe cuánto dinero tienen hoy.</p>
-      <form data-form="setup">${settingsFields({ person1: '', person2: '', opening_balance: '', opening_caja: 0, opening_date: P.today() })}
+      <form data-form="setup">${settingsFields({ person1: '', person2: '', opening_balance: '', opening_date: P.today() })}
       <label>Archivo de carga inicial (opcional)<input name="file" type="file" accept=".json,application/json"></label>
       <button class="btn primary">Empezar</button></form></section></div>`;
   }
