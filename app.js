@@ -29,6 +29,15 @@
     resumen: 'Resumen', calendario: 'Calendario', movimientos: 'Movimientos', proyeccion: 'Proyección', fijos: 'Fijos', ajustes: 'Ajustes',
   };
 
+  const ICONS = {
+    resumen: '<path d="M3 11l9-8 9 8M5 9.5V21h5v-6h4v6h5V9.5"/>',
+    calendario: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 2.5V7M16 2.5V7"/>',
+    movimientos: '<path d="M7 20V4M3 8l4-4 4 4M17 4v16M13 16l4 4 4-4"/>',
+    proyeccion: '<path d="M3 3v18h18M7 15l4-5 4 3 6-7"/>',
+    fijos: '<path d="M4 11V9a3 3 0 0 1 3-3h13M17 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H4M7 21l-3-3 3-3"/>',
+    ajustes: '<path d="M3 6h8M17 6h4M3 12h2M11 12h10M3 18h10M19 18h2"/><circle cx="14" cy="6" r="2.5"/><circle cx="8" cy="12" r="2.5"/><circle cx="16" cy="18" r="2.5"/>',
+  };
+
   let data = null, store = null, email = null, days = null, weeks = null, deltas = null;
   let now = P.today();
   const ui = { view: 'resumen', month: now.slice(0, 7), day: now, range: now.slice(0, 4), open: null, filter: '' };
@@ -88,7 +97,7 @@
     const body = { resumen, calendario, movimientos, proyeccion, fijos, ajustes }[ui.view]();
     root.innerHTML = `<div class="shell">
       <nav><strong>Control de gastos</strong>${Object.entries(VIEWS).map(([v, t]) =>
-        `<button data-act="view" data-v="${v}" ${ui.view === v ? 'aria-current="page"' : ''}>${t}</button>`).join('')}</nav>
+        `<button data-act="view" data-v="${v}" aria-label="${t}" title="${t}" ${ui.view === v ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[v]}</svg><span>${t}</span></button>`).join('')}</nav>
       <main>${Datos.remote ? '' : '<div class="notice small">Modo de prueba: los datos se guardan solo en este navegador.</div>'}${body}</main>
     </div>`;
     if (ui.view === 'proyeccion') drawChart();
